@@ -1,0 +1,11 @@
+[project]
+name = "prumo"
+version = "0.1.0"
+description = "Bancada de engenharia para um modelo local."
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "tests"]
+testpaths = ["tests"]
+addopts = "--basetemp=.pytest-tmp"
