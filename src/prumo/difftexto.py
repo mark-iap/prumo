@@ -43,6 +43,16 @@ def _git(raiz: Path, args: list[str]) -> subprocess.CompletedProcess[str] | None
         return None
 
 
+def _dentro_do_repositorio(raiz: Path, relativo: str) -> bool:
+    from prumo.ferramentas import caminho_interno
+
+    try:
+        caminho_interno(raiz, relativo)
+    except ValueError:
+        return False
+    return True
+
+
 def _sem_git(raiz: Path) -> bool:
     resultado = _git(raiz, ["rev-parse", "--is-inside-work-tree"])
     return resultado is None or resultado.returncode != 0
@@ -66,6 +76,8 @@ def do_repositorio(raiz: Path, somente: set[str] | None = None) -> str:
             if not relativo:
                 continue
             if somente is not None and relativo not in somente:
+                continue
+            if not _dentro_do_repositorio(raiz, relativo):
                 continue
             partes.append(_diff_novo(raiz / relativo, relativo))
     texto = "\n".join(parte for parte in partes if parte.strip())

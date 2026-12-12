@@ -4,3 +4,4 @@ __pycache__/
 .pytest-tmp/
 *.pyc
 .pytest-tmp*/
+evals/saida/
