@@ -86,9 +86,14 @@ def aviso_medicao(medido: int | None, estimado: int, janela: int) -> str:
 
 
 def ler_presos(raiz: Path) -> list[tuple[str, str]]:
+    from prumo.ferramentas import caminho_interno
+
     presos: list[tuple[str, str]] = []
     for nome in ("PRUMO.md", "AGENTS.md"):
-        caminho = raiz / nome
+        try:
+            caminho = caminho_interno(raiz, nome)
+        except ValueError:
+            continue
         if not caminho.is_file():
             continue
         try:
