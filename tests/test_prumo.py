@@ -76,7 +76,9 @@ def test_modo_plano_esconde_escrita():
     nomes = [item["function"]["name"] for item in esquemas_para(True)]
     assert "escrever_arquivo" not in nomes
     assert "atualizar_plano" in nomes
+    assert "web_search" in nomes
     assert "escrever_arquivo" in [item["function"]["name"] for item in esquemas_para(False)]
+    assert "web_search" in [item["function"]["name"] for item in esquemas_para(False)]
 
 
 def test_so_existe_o_provedor_ollama(tmp_path: Path):
@@ -320,6 +322,126 @@ def test_modelo_sem_ferramenta_nao_comeca(tmp_path: Path):
     mesa.adicionar_projeto(str(raiz))
     with pytest.raises(ErroBancada):
         mesa.criar_tarefa("editar", "", False, True)
+
+
+def test_produto_sugere_verificacao_e_ignora_instancia_morta(tmp_path: Path):
+    from prumo.produto import sugerir_verificacao, url_da_instancia
+
+    vazio = tmp_path / "vazio"
+    vazio.mkdir()
+    assert sugerir_verificacao(vazio) == ""
+    (vazio / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
+    assert sugerir_verificacao(vazio) == "python -m pytest"
+    pacote = tmp_path / "web"
+    pacote.mkdir()
+    (pacote / "package.json").write_text('{"scripts": {"test": "vitest"}}', encoding="utf-8")
+    assert sugerir_verificacao(pacote) == "npm test"
+    (tmp_path / "Cargo.toml").write_text("[package]\nname='x'\nversion='0.1.0'\n", encoding="utf-8")
+    assert sugerir_verificacao(tmp_path) == "cargo test"
+
+    mesa = bancada(tmp_path / "dados-mesa")
+    assert mesa.painel()["produto"]["nome"] == "Prumo"
+    assert mesa.painel()["produto"]["versao"]
+    mesa.adicionar_projeto(str(vazio))
+    assert mesa.painel()["sugestao"] == "python -m pytest"
+
+    (tmp_path / "instancia.json").write_text('{"pid": 2000000000, "porta": 9}', encoding="utf-8")
+    assert url_da_instancia(tmp_path) is None
+
+
+def test_web_search_estrutura_titulo_url_e_trecho():
+    from prumo.web import extrair_resultados, pesquisar_web
+
+    html = """
+    <a class="result__a" href="https://duckduckgo.com/l/?uddg=https%3A%2F%2Ffastapi.tiangolo.com%2F&amp;rut=1">FastAPI</a>
+    <a class="result__snippet">Framework web para Python.</a>
+    <a class="result__a" href="https://example.com/direto">Exemplo</a>
+    <div class="result__snippet">Um trecho direto.</div>
+    <a class="result__a" href="javascript:void(0)">Ignorar</a>
+    """
+    resultados = extrair_resultados(html)
+    assert resultados[0] == {
+        "titulo": "FastAPI",
+        "url": "https://fastapi.tiangolo.com/",
+        "trecho": "Framework web para Python.",
+    }
+    assert resultados[1]["url"] == "https://example.com/direto"
+    assert resultados[1]["trecho"] == "Um trecho direto."
+    assert all(item["url"].startswith("http") for item in resultados)
+    assert pesquisar_web("  ") == "ERRO: consulta vazia."
+
+
+def test_fluxo_chama_web_search_so_quando_o_modelo_pede(tmp_path: Path, monkeypatch):
+    from prumo.provedores.base import Evento
+    from suporte import ProvedorFalso, bancada, esperar
+
+    consultas = []
+
+    def falso(consulta: str):
+        consultas.append(consulta)
+        return [{"titulo": "FastAPI", "url": "https://fastapi.tiangolo.com/", "trecho": "Documentação atual."}]
+
+    monkeypatch.setattr("prumo.web.buscar_na_web", falso)
+
+    class Pesquisa(ProvedorFalso):
+        def conversar(self, pedido):
+            self.pedidos.append(pedido)
+            if any(mensagem.get("role") == "tool" for mensagem in pedido.mensagens):
+                yield Evento(tipo="texto", texto="Usei a documentação.")
+                yield Evento(tipo="fim", tokens_prompt=11)
+                return
+            yield Evento(
+                tipo="chamada_ferramenta",
+                nome="web_search",
+                argumentos={"consulta": "documentação atual do FastAPI"},
+                id_chamada="1",
+            )
+            yield Evento(tipo="fim", tokens_prompt=9)
+
+    mesa = bancada(tmp_path, Pesquisa())
+    raiz = tmp_path / "repo"
+    raiz.mkdir()
+    mesa.adicionar_projeto(str(raiz))
+    mesa.criar_tarefa("Adapte este código à documentação atual do FastAPI.", "", False, True)
+    assert esperar(lambda: not mesa._ocupado)
+    assert consultas == ["documentação atual do FastAPI"]
+    tarefa = mesa.estado.tarefas[0]
+    assert tarefa.pendente is None
+    ferramenta = next(mensagem for mensagem in tarefa.mensagens if mensagem.get("role") == "tool")
+    assert ferramenta["tool_name"] == "web_search"
+    assert "https://fastapi.tiangolo.com/" in ferramenta["content"]
+    assert "Documentação atual." in ferramenta["content"]
+    assert "titulo" in ferramenta["content"]
+
+
+def test_mensagem_comum_nao_dispara_pesquisa(tmp_path: Path, monkeypatch):
+    from suporte import bancada, esperar
+
+    consultas = []
+    monkeypatch.setattr("prumo.web.buscar_na_web", lambda consulta: consultas.append(consulta) or [])
+    mesa = bancada(tmp_path)
+    raiz = tmp_path / "repo"
+    raiz.mkdir()
+    mesa.adicionar_projeto(str(raiz))
+    mesa.criar_tarefa("Explique a função que já está neste arquivo.", "", False, True)
+    assert esperar(lambda: not mesa._ocupado)
+    assert consultas == []
+
+
+def test_ui_comeca_pela_conversa():
+    raiz = Path(__file__).resolve().parents[1]
+    html = (raiz / "ui" / "index.html").read_text(encoding="utf-8")
+    js = (raiz / "ui" / "js" / "app.js").read_text(encoding="utf-8")
+    css = (raiz / "ui" / "css" / "app.css").read_text(encoding="utf-8")
+    assert "Como posso ajudar neste repositório?" in js
+    assert "Pesquisou" in js
+    assert "Para a primeira alteração" not in html
+    assert "Para a primeira alteração" not in js
+    assert 'id="fio"' in html and 'id="mensagem"' in html and 'id="resultado"' in html
+    assert "Ajustes" in html and "Sobre" in html and 'id="conferir"' in html
+    assert "248px minmax(0, 1fr)" in css
+    assert "painel-aberto" in css
+    assert "#resultado[hidden]" in css
 
 
 def test_estimativa_nao_zera_texto():

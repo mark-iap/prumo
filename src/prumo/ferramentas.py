@@ -71,6 +71,12 @@ def esquemas() -> list[dict]:
             {"texto": texto},
             ["texto"],
         ),
+        ferramenta(
+            "web_search",
+            "Pesquisa na web por informação atual que não está no repositório: documentação, API ou a causa de um erro. Não use quando o código local já responde.",
+            {"consulta": texto},
+            ["consulta"],
+        ),
     ]
 
 
@@ -100,6 +106,10 @@ def executar_ferramenta(nome: str, argumentos: dict, raiz: Path) -> str:
             return _buscar(raiz, str(argumentos.get("texto") or ""), str(argumentos.get("caminho") or ""))
         if nome == "escrever_arquivo":
             return _escrever(raiz, argumentos)
+        if nome == "web_search":
+            from prumo.web import pesquisar_web
+
+            return pesquisar_web(str(argumentos.get("consulta") or ""))
         if nome == "executar":
             from prumo.difftexto import encerrar_processo
 

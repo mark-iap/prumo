@@ -6,11 +6,23 @@ const ROTULO = {
   descartada: "descartada",
 };
 
+const NOMES = {
+  ler_arquivo: "Leu",
+  listar: "Listou",
+  buscar: "Buscou",
+  escrever_arquivo: "Escreveu",
+  executar: "Executou",
+  atualizar_plano: "Atualizou o plano",
+  web_search: "Pesquisou",
+};
+
 const memoria = {};
 let ultimo = null;
 let erroLocal = "";
 let verArvore = false;
 let aba = "diff";
+let painelAberto = false;
+let conversaNova = false;
 let comentarioAberto = "";
 let rascunhoComentario = "";
 let assinaturaDiff = "";
@@ -22,6 +34,11 @@ function mudou(chave, valor) {
   if (memoria[chave] === valor) return false;
   memoria[chave] = valor;
   return true;
+}
+
+function tarefaVista(dados) {
+  if (conversaNova) return null;
+  return (dados && dados.tarefa) || null;
 }
 
 async function pedir(url, opcoes) {
@@ -67,13 +84,13 @@ function pintar(dados) {
   renderProjetos(dados);
   renderTarefas(dados);
   renderCabeca(dados);
-  renderPlano(dados);
   renderFio(dados);
   renderPermissao(dados);
   renderComposer(dados);
   renderResultado(dados);
   renderStatus(dados);
   pintarAviso();
+  aplicarPainel();
 }
 
 function renderProjetos(dados) {
@@ -94,12 +111,15 @@ function renderProjetos(dados) {
     caminho.textContent = projeto.caminho;
     nome.append(forte, caminho);
     botao.append(nome);
-    botao.addEventListener("click", () => enviar("/api/projetos/" + projeto.id, {}));
+    botao.addEventListener("click", () => {
+      conversaNova = false;
+      enviar("/api/projetos/" + projeto.id, {});
+    });
     const fechar = document.createElement("button");
     fechar.type = "button";
     fechar.className = "x";
     fechar.textContent = "×";
-    fechar.title = "Tirar da bancada";
+    fechar.title = "Tirar da lista";
     fechar.addEventListener("click", (evento) => {
       evento.stopPropagation();
       enviar("/api/projetos/" + projeto.id, null, "DELETE");
@@ -110,14 +130,14 @@ function renderProjetos(dados) {
 }
 
 function renderTarefas(dados) {
-  const assinatura = JSON.stringify(dados.tarefas || []) + (dados.selecionada || "");
+  const assinatura = JSON.stringify(dados.tarefas || []) + (dados.selecionada || "") + conversaNova;
   if (!mudou("tarefas", assinatura)) return;
   const lista = $("tarefas");
   lista.replaceChildren();
   if (!(dados.tarefas || []).length) {
     const vazio = document.createElement("li");
     vazio.className = "vazio";
-    vazio.textContent = dados.ativo ? "Nenhuma tarefa neste repositório." : "Abra um repositório.";
+    vazio.textContent = dados.ativo ? "Nenhuma conversa ainda." : "Abra um repositório.";
     lista.append(vazio);
     return;
   }
@@ -125,7 +145,7 @@ function renderTarefas(dados) {
     const item = document.createElement("li");
     const botao = document.createElement("button");
     botao.type = "button";
-    botao.className = "tarefa" + (tarefa.id === dados.selecionada ? " ativa" : "");
+    botao.className = "tarefa" + (!conversaNova && tarefa.id === dados.selecionada ? " ativa" : "");
     const ponto = document.createElement("i");
     ponto.className = "ponto estado-" + tarefa.estado;
     const nome = document.createElement("span");
@@ -136,88 +156,66 @@ function renderTarefas(dados) {
     detalhe.textContent = ROTULO[tarefa.estado] + (tarefa.modo_plano ? " · plano" : "");
     nome.append(forte, detalhe);
     botao.append(ponto, nome);
-    botao.addEventListener("click", () => enviar("/api/tarefas/" + tarefa.id + "/selecionar", {}));
+    botao.addEventListener("click", () => {
+      conversaNova = false;
+      enviar("/api/tarefas/" + tarefa.id + "/selecionar", {});
+    });
     item.append(botao);
     lista.append(item);
   }
 }
 
 function renderCabeca(dados) {
-  const tarefa = dados.tarefa;
+  const projeto = (dados.projetos || []).find((item) => item.ativo);
+  const tarefa = tarefaVista(dados);
   const assinatura = JSON.stringify({
+    repo: projeto && projeto.nome,
+    caminho: projeto && projeto.caminho,
+    ramo: dados.ramo,
     id: tarefa && tarefa.id,
     estado: tarefa && tarefa.estado,
     modo: tarefa && tarefa.modo_plano,
-    titulo: tarefa && tarefa.titulo,
     ocupado: dados.ocupado,
-    ativo: dados.ativo,
+    diff: !conversaNova && !!(dados.diff && !dados.diff.vazio),
   });
   if (!mudou("cabeca", assinatura)) return;
-  const cabeca = $("cabeca");
-  cabeca.replaceChildren();
-  if (!dados.ativo) {
-    cabeca.append(paragrafo("Abra um repositório. A bancada trabalha numa pasta de cada vez."));
-    return;
-  }
-  if (!tarefa) {
-    cabeca.append(paragrafo("Abra uma tarefa. A intenção, o diff e o teste ficam lado a lado."));
-    return;
-  }
-  const bloco = document.createElement("div");
-  const titulo = document.createElement("h1");
-  titulo.textContent = tarefa.titulo;
-  const estado = document.createElement("div");
-  estado.className = "estado-txt";
-  estado.textContent = ROTULO[tarefa.estado] + (tarefa.modo_plano ? " · plano" : "");
-  bloco.append(titulo, estado);
-  const acoes = document.createElement("div");
-  acoes.className = "acoes";
-  if (tarefa.estado === "na_fila") {
-    acoes.append(botao("Começar", () => enviar("/api/tarefas/" + tarefa.id + "/mensagem", { texto: "" }), dados.ocupado));
-  }
-  if (tarefa.modo_plano && tarefa.estado !== "na_fila" && tarefa.estado !== "descartada") {
-    acoes.append(botao("Aprovar plano e implementar", () => enviar("/api/tarefas/" + tarefa.id + "/plano/aprovar", {}), dados.ocupado));
-  }
-  if (tarefa.estado !== "descartada") {
-    acoes.append(botao("Descartar", () => enviar("/api/tarefas/" + tarefa.id + "/descartar", {}), false, true));
-  }
-  cabeca.append(bloco, acoes);
-}
-
-function renderPlano(dados) {
-  const tarefa = dados.tarefa;
-  const plano = (tarefa && tarefa.plano) || "";
-  const modo = !!(tarefa && tarefa.modo_plano);
-  if (!mudou("plano", plano + "|" + modo + "|" + (tarefa && tarefa.id))) return;
-  const caixa = $("plano");
-  if (!tarefa || (!plano && !modo)) {
-    caixa.hidden = true;
-    caixa.replaceChildren();
-    return;
-  }
-  caixa.hidden = false;
-  const titulo = document.createElement("h2");
-  titulo.textContent = "Plano";
-  const pre = document.createElement("pre");
-  pre.textContent = plano || "O plano aparece aqui quando o modelo chamar atualizar_plano.";
-  caixa.replaceChildren(titulo, pre);
+  $("repo-nome").textContent = projeto ? projeto.nome : "Nenhum repositório";
+  $("repo-meta").textContent = projeto
+    ? [dados.ramo || "sem git", projeto.caminho].filter(Boolean).join(" · ")
+    : "Abra uma pasta para conversar.";
+  const aprovar = $("aprovar-plano");
+  const descartar = $("descartar");
+  aprovar.hidden = !(tarefa && tarefa.modo_plano && tarefa.estado !== "na_fila" && tarefa.estado !== "descartada");
+  aprovar.disabled = !!dados.ocupado;
+  descartar.hidden = !(tarefa && tarefa.estado !== "descartada");
+  $("mostrar-diff").classList.toggle("tem-diff", !conversaNova && !!(dados.diff && !dados.diff.vazio));
 }
 
 function renderFio(dados) {
-  const tarefa = dados.tarefa;
-  const assinatura = JSON.stringify({
-    id: tarefa && tarefa.id,
-    mensagens: tarefa && tarefa.mensagens,
-    parcial: tarefa && tarefa.parcial,
-    raciocinio: tarefa && tarefa.parcial_raciocinio,
-  });
+  const tarefa = tarefaVista(dados);
+  const assinatura = tarefa
+    ? JSON.stringify({
+        id: tarefa.id,
+        mensagens: tarefa.mensagens,
+        parcial: tarefa.parcial,
+        raciocinio: tarefa.parcial_raciocinio,
+        plano: tarefa.plano,
+        teste: tarefa.teste,
+        saida: tarefa.teste_saida,
+        ativo: dados.ativo,
+        disponivel: dados.disponivel,
+      })
+    : "vazio|" + !!dados.ativo + "|" + !!dados.disponivel;
   if (!mudou("fio", assinatura)) return;
   const fio = $("fio");
   const perto = fio.scrollHeight - fio.scrollTop - fio.clientHeight < 48;
   fio.replaceChildren();
   if (!tarefa) {
-    fio.append(paragrafo("O fio da tarefa aparece no centro. O diff fica aberto à direita."));
+    fio.append(boasVindas(dados));
     return;
+  }
+  if (tarefa.plano || tarefa.modo_plano) {
+    fio.append(detalhe("Plano", tarefa.plano || "O plano aparece aqui quando o agente atualizar o plano.", true));
   }
   if (!(tarefa.mensagens || []).length && !tarefa.parcial) {
     const vazio = paragrafo(tarefa.intencao);
@@ -232,30 +230,74 @@ function renderFio(dados) {
       raciocinio: tarefa.parcial_raciocinio || "",
     }));
   }
+  if (tarefa.teste) {
+    fio.append(detalhe(
+      "Verificação · " + (tarefa.teste.comando || tarefa.verificacao || "") + " · " + (tarefa.teste.ok ? "ok" : "falhou"),
+      tarefa.teste_saida || "(sem saída)",
+    ));
+  }
   if (perto) fio.scrollTop = fio.scrollHeight;
+}
+
+function boasVindas(dados) {
+  const caixa = document.createElement("div");
+  caixa.className = "boas-vindas";
+  const titulo = document.createElement("h2");
+  titulo.textContent = "Como posso ajudar neste repositório?";
+  caixa.append(titulo);
+  if (!dados.ativo) {
+    const linha = document.createElement("p");
+    linha.textContent = "Abra um repositório para começar.";
+    caixa.append(linha);
+  } else if (!dados.disponivel) {
+    const linha = document.createElement("p");
+    linha.textContent = "O modelo não está respondendo. Confira o Ollama em Ajustes.";
+    caixa.append(linha);
+  }
+  return caixa;
 }
 
 function blocoMensagem(mensagem) {
   const artigo = document.createElement("article");
   artigo.className = "msg msg-" + (mensagem.role || "user");
   if (mensagem.role === "tool") {
-    artigo.append(detalhe(mensagem.tool_name || "ferramenta", mensagem.content || ""));
-    return artigo;
+    return detalhe(resumoFerramenta(mensagem.tool_name, null, mensagem.content), mensagem.content || "");
   }
-  if (mensagem.raciocinio) artigo.append(detalhe("raciocínio", mensagem.raciocinio));
+  if (mensagem.raciocinio) artigo.append(detalhe("Raciocínio", mensagem.raciocinio));
   if (mensagem.content) {
     const texto = document.createElement("p");
     texto.textContent = mensagem.content;
     artigo.append(texto);
   }
   for (const chamada of mensagem.tool_calls || []) {
-    artigo.append(detalhe(chamada.nome || "ferramenta", JSON.stringify(chamada.argumentos || {}, null, 2)));
+    artigo.append(detalhe(
+      resumoFerramenta(chamada.nome, chamada.argumentos),
+      JSON.stringify(chamada.argumentos || {}, null, 2),
+    ));
   }
   return artigo;
 }
 
+function resumoFerramenta(nome, argumentos, resultado) {
+  const args = argumentos || {};
+  if (nome === "web_search") {
+    if (resultado && !argumentos) return "Resultados da pesquisa";
+    return "Pesquisou " + (args.consulta || "");
+  }
+  if (resultado && !argumentos) {
+    const linha = String(resultado).split("\n")[0].slice(0, 90);
+    return (NOMES[nome] || nome || "Ferramenta") + (linha ? " · " + linha : "");
+  }
+  if (nome === "executar") return "Executou " + (args.comando || "um comando");
+  if (nome === "buscar") return "Buscou " + (args.texto || "");
+  if (nome === "atualizar_plano") return "Atualizou o plano";
+  if (args.caminho) return (NOMES[nome] || nome) + " " + args.caminho;
+  return NOMES[nome] || nome || "Ferramenta";
+}
+
 function renderPermissao(dados) {
-  const pendente = dados.tarefa && dados.tarefa.pendente;
+  const tarefa = tarefaVista(dados);
+  const pendente = tarefa && tarefa.pendente;
   const assinatura = JSON.stringify(pendente || null);
   if (!mudou("perm", assinatura)) return;
   const caixa = $("permissao");
@@ -272,7 +314,7 @@ function renderPermissao(dados) {
   pre.textContent = pendente.nome === "executar" ? (args.comando || "") : ((args.caminho || "") + "\n" + (args.conteudo || ""));
   const acoes = document.createElement("div");
   acoes.className = "perm-acoes";
-  const id = dados.tarefa.id;
+  const id = tarefa.id;
   acoes.append(
     botao("Permitir", () => enviar("/api/tarefas/" + id + "/permissao", { permitir: true, nesta_tarefa: false })),
     botao("Permitir nesta tarefa", () => enviar("/api/tarefas/" + id + "/permissao", { permitir: true, nesta_tarefa: true }), false, true),
@@ -282,27 +324,67 @@ function renderPermissao(dados) {
 }
 
 function renderComposer(dados) {
-  const tarefa = dados.tarefa;
-  const modelo = $("modelo-ativo");
+  const tarefa = tarefaVista(dados);
   const ajustes = dados.ajustes || {};
-  modelo.textContent = ajustes.modelo ? ajustes.modelo : "sem modelo";
+  $("modelo-ativo").textContent = ajustes.modelo || "sem modelo";
   const escrita = $("perm-escrita");
   const comando = $("perm-comando");
+  const verificacao = $("verificacao");
+  const plano = $("modo-plano");
   if (tarefa && document.activeElement !== escrita) escrita.value = tarefa.permissao_escrita || "perguntar";
   if (tarefa && document.activeElement !== comando) comando.value = tarefa.permissao_comando || "perguntar";
-  const bloqueado = !tarefa || tarefa.estado === "descartada" || dados.ocupado;
+  if (tarefa && document.activeElement !== plano) plano.checked = !!tarefa.modo_plano;
+  if (tarefa) {
+    if (document.activeElement !== verificacao) verificacao.value = tarefa.verificacao || "";
+    verificacao.disabled = true;
+    plano.disabled = true;
+  } else {
+    verificacao.disabled = false;
+    plano.disabled = !dados.ativo;
+    if (document.activeElement !== verificacao && !verificacao.value && dados.sugestao) {
+      verificacao.value = dados.sugestao;
+    }
+  }
+  const bloqueado = !dados.ativo || dados.ocupado || (tarefa && tarefa.estado === "descartada");
   $("mensagem").disabled = bloqueado;
   $("enviar").disabled = bloqueado;
   escrita.disabled = !tarefa;
   comando.disabled = !tarefa;
+  $("mensagem").placeholder = dados.ativo
+    ? "Descreva o que precisa mudar."
+    : "Abra um repositório para conversar.";
 }
 
-function renderResultado(dados) {
+function aplicarPainel() {
+  document.querySelector(".app").classList.toggle("painel-aberto", painelAberto);
+  $("resultado").hidden = !painelAberto;
+  $("mostrar-diff").classList.toggle("ativa", painelAberto && aba === "diff");
+  $("mostrar-teste").classList.toggle("ativa", painelAberto && aba === "teste");
   $("aba-diff").classList.toggle("ativa", aba === "diff");
   $("aba-teste").classList.toggle("ativa", aba === "teste");
   $("diff").hidden = aba !== "diff";
   $("teste").hidden = aba !== "teste";
-  const tarefa = dados.tarefa;
+}
+
+function abrirPainel(qual) {
+  if (painelAberto && aba === qual) painelAberto = false;
+  else {
+    painelAberto = true;
+    aba = qual;
+  }
+  if (ultimo) renderResultado(ultimo);
+  aplicarPainel();
+}
+
+function definirAba(qual) {
+  aba = qual;
+  painelAberto = true;
+  if (ultimo) renderResultado(ultimo);
+  aplicarPainel();
+}
+
+function renderResultado(dados) {
+  const tarefa = tarefaVista(dados);
   const tocou = !!(tarefa && (tarefa.arquivos_tocados || []).length);
   $("alternar-arvore").disabled = !tocou;
   $("alternar-arvore").textContent = !tocou ? "Árvore" : verArvore ? "Árvore inteira" : "Desta tarefa";
@@ -313,21 +395,22 @@ function renderResultado(dados) {
 }
 
 function renderDiff(dados) {
+  const tarefa = tarefaVista(dados);
   const diff = dados.diff || { trechos: [], vazio: true };
-  const assinatura = JSON.stringify(diff) + "|" + comentarioAberto + "|" + ((dados.tarefa && dados.tarefa.id) || "");
+  const assinatura = JSON.stringify(diff) + "|" + comentarioAberto + "|" + ((tarefa && tarefa.id) || "") + "|" + conversaNova;
   if (assinatura === assinaturaDiff) return;
   assinaturaDiff = assinatura;
   const caixa = $("diff");
   caixa.replaceChildren();
-  if (!dados.tarefa) {
-    caixa.append(paragrafo("O diff abre junto com a tarefa."));
+  if (!tarefa) {
+    caixa.append(paragrafo("O diff aparece quando a conversa alterar o repositório."));
     return;
   }
   if (diff.erro) caixa.append(paragrafo(diff.erro));
-  const tocou = (dados.tarefa.arquivos_tocados || []).length > 0;
-  if (!tocou && !diff.vazio) caixa.append(paragrafo("Nenhum arquivo desta tarefa ainda. A árvore de trabalho está visível."));
+  const tocou = (tarefa.arquivos_tocados || []).length > 0;
+  if (!tocou && !diff.vazio) caixa.append(paragrafo("Nenhum arquivo desta conversa ainda. A árvore de trabalho está visível."));
   if (diff.vazio || !(diff.trechos || []).length) {
-    caixa.append(paragrafo(verArvore ? "A árvore de trabalho não tem diff." : "Esta tarefa ainda não tem diff."));
+    caixa.append(paragrafo("Ainda não há diff."));
     return;
   }
   if (diff.truncado) caixa.append(paragrafo("Diff truncado."));
@@ -337,9 +420,7 @@ function renderDiff(dados) {
     const titulo = document.createElement("h3");
     titulo.textContent = grupo.arquivo;
     secao.append(titulo);
-    for (const trecho of grupo.trechos) {
-      secao.append(blocoTrecho(dados.tarefa.id, trecho));
-    }
+    for (const trecho of grupo.trechos) secao.append(blocoTrecho(tarefa.id, trecho));
     caixa.append(secao);
   }
 }
@@ -378,6 +459,7 @@ function blocoTrecho(tarefaId, trecho) {
       comentarioAberto = "";
       rascunhoComentario = "";
       assinaturaDiff = "";
+      conversaNova = false;
       enviar("/api/tarefas/" + tarefaId + "/comentario", { trecho: trecho.id, texto, arvore: verArvore });
     });
     secao.append(form);
@@ -399,17 +481,17 @@ function blocoTrecho(tarefaId, trecho) {
 }
 
 function renderTeste(dados) {
-  const tarefa = dados.tarefa;
-  const assinatura = JSON.stringify(tarefa && { teste: tarefa.teste, saida: tarefa.teste_saida, verificacao: tarefa.verificacao });
+  const tarefa = tarefaVista(dados);
+  const assinatura = JSON.stringify(tarefa && { teste: tarefa.teste, saida: tarefa.teste_saida, verificacao: tarefa.verificacao }) + conversaNova;
   if (!mudou("teste", assinatura)) return;
   const caixa = $("teste");
   caixa.replaceChildren();
   if (!tarefa) {
-    caixa.append(paragrafo("A saída da verificação aparece aqui."));
+    caixa.append(paragrafo("A verificação desta conversa aparece aqui."));
     return;
   }
   if (!tarefa.verificacao) {
-    caixa.append(paragrafo("Esta tarefa não tem comando de verificação."));
+    caixa.append(paragrafo("Esta conversa não tem comando de verificação."));
     return;
   }
   const comando = document.createElement("p");
@@ -428,7 +510,7 @@ function renderTeste(dados) {
 }
 
 function renderStatus(dados) {
-  const tarefa = dados.tarefa;
+  const tarefa = tarefaVista(dados);
   const ajustes = dados.ajustes || {};
   const janela = (tarefa && tarefa.janela) || ajustes.janela_efetiva || ajustes.janela || "—";
   let ocupacao = "janela " + (ajustes.janela_efetiva || ajustes.janela || "—");
@@ -438,6 +520,7 @@ function renderStatus(dados) {
   let teste = "sem verificação";
   if (tarefa && tarefa.teste) teste = tarefa.teste.comando + " · " + (tarefa.teste.ok ? "ok" : "falhou");
   else if (tarefa && tarefa.verificacao) teste = tarefa.verificacao;
+  else if (!tarefa && $("verificacao").value) teste = $("verificacao").value;
   const modelo = ajustes.modelo || "sem modelo";
   const ramo = dados.ramo || "sem git";
   const falha = dados.disponivel ? "" : "modelo indisponível";
@@ -446,7 +529,7 @@ function renderStatus(dados) {
 }
 
 function pintarAviso() {
-  const tarefa = ultimo && ultimo.tarefa;
+  const tarefa = tarefaVista(ultimo || {});
   const texto = erroLocal || (tarefa && tarefa.aviso_contexto) || "";
   const aviso = $("aviso");
   aviso.hidden = !texto;
@@ -473,8 +556,10 @@ function paragrafo(texto) {
   return p;
 }
 
-function detalhe(titulo, corpo) {
+function detalhe(titulo, corpo, aberto) {
   const el = document.createElement("details");
+  el.className = "evento";
+  if (aberto) el.open = true;
   const sumario = document.createElement("summary");
   sumario.textContent = titulo;
   const pre = document.createElement("pre");
@@ -501,62 +586,61 @@ function ligarDialogo(id, aoEnviar) {
   dialogo.querySelector("form").addEventListener("submit", async (evento) => {
     evento.preventDefault();
     const erro = dialogo.querySelector(".erro-dlg");
-    erro.textContent = "";
+    if (erro) erro.textContent = "";
     try {
       await aoEnviar(dialogo);
       dialogo.close();
     } catch (exc) {
-      erro.textContent = exc.message;
+      if (erro) erro.textContent = exc.message;
     }
   });
   return dialogo;
 }
 
+async function escolherPasta() {
+  await enviar("/api/pasta", {});
+}
+
 $("abrir-repo").addEventListener("click", () => $("dlg-repo").showModal());
+$("escolher-pasta").addEventListener("click", async () => {
+  try {
+    await escolherPasta();
+    $("dlg-repo").close();
+  } catch (exc) {
+    $("dlg-repo").querySelector(".erro-dlg").textContent = exc.message;
+  }
+});
 $("nova-tarefa").addEventListener("click", () => {
   if (!ultimo || !ultimo.ativo) {
     erroLocal = "Abra um repositório antes.";
     pintarAviso();
     return;
   }
-  $("dlg-tarefa").showModal();
+  conversaNova = true;
+  memoria.fio = "";
+  memoria.cabeca = "";
+  memoria.tarefas = "";
+  $("verificacao").value = ultimo.sugestao || "";
+  $("modo-plano").checked = false;
+  $("mensagem").value = "";
+  pintar(ultimo);
+  $("mensagem").focus();
 });
+$("abrir-sobre").addEventListener("click", () => {
+  const produto = (ultimo && ultimo.produto) || {};
+  $("sobre-frase").textContent = produto.frase || "";
+  $("sobre-versao").textContent = "Versão " + (produto.versao || "");
+  $("dlg-sobre").showModal();
+});
+ligarDialogo("dlg-sobre", async () => {});
 $("abrir-ajustes").addEventListener("click", () => {
   preencherAjustes();
   $("dlg-ajustes").showModal();
 });
-
 ligarDialogo("dlg-repo", async () => {
   await enviar("/api/projetos", { caminho: $("caminho-repo").value });
   $("caminho-repo").value = "";
 });
-
-$("por-fila").addEventListener("click", async () => {
-  const erro = $("dlg-tarefa").querySelector(".erro-dlg");
-  erro.textContent = "";
-  try {
-    await criarTarefa(false);
-    $("dlg-tarefa").close();
-  } catch (exc) {
-    erro.textContent = exc.message;
-  }
-});
-ligarDialogo("dlg-tarefa", async () => {
-  await criarTarefa(true);
-});
-
-async function criarTarefa(iniciar) {
-  await enviar("/api/tarefas", {
-    intencao: $("intencao").value,
-    verificacao: $("verificacao").value,
-    modo_plano: $("modo-plano").checked,
-    iniciar,
-  });
-  $("intencao").value = "";
-  $("verificacao").value = "";
-  $("modo-plano").checked = false;
-}
-
 ligarDialogo("dlg-ajustes", async () => {
   await enviar("/api/ajustes", {
     modelo: $("ajuste-modelo").value,
@@ -589,12 +673,32 @@ function preencherAjustes() {
   $("ajuste-endereco").value = (dados.provedor && dados.provedor.endereco) || "";
 }
 
-$("composer").addEventListener("submit", (evento) => {
+$("composer").addEventListener("submit", async (evento) => {
   evento.preventDefault();
-  if (!ultimo || !ultimo.tarefa) return;
-  const texto = $("mensagem").value;
+  if (!ultimo || !ultimo.ativo) return;
+  const texto = $("mensagem").value.trim();
+  if (!texto) return;
+  const tarefa = tarefaVista(ultimo);
+  if (!tarefa) {
+    conversaNova = false;
+    const dados = await enviar("/api/tarefas", {
+      intencao: texto,
+      verificacao: $("verificacao").value || ultimo.sugestao || "",
+      modo_plano: $("modo-plano").checked,
+      iniciar: true,
+    });
+    $("mensagem").value = "";
+    const id = dados && dados.selecionada;
+    if (id && ($("perm-escrita").value !== "perguntar" || $("perm-comando").value !== "perguntar")) {
+      await enviar("/api/tarefas/" + id + "/permissoes", {
+        escrita: $("perm-escrita").value,
+        comando: $("perm-comando").value,
+      });
+    }
+    return;
+  }
+  await enviar("/api/tarefas/" + tarefa.id + "/mensagem", { texto });
   $("mensagem").value = "";
-  enviar("/api/tarefas/" + ultimo.tarefa.id + "/mensagem", { texto });
 });
 
 $("mensagem").addEventListener("keydown", (evento) => {
@@ -605,8 +709,9 @@ $("mensagem").addEventListener("keydown", (evento) => {
 });
 
 function salvarPermissoes() {
-  if (!ultimo || !ultimo.tarefa) return;
-  enviar("/api/tarefas/" + ultimo.tarefa.id + "/permissoes", {
+  const tarefa = tarefaVista(ultimo || {});
+  if (!tarefa) return;
+  enviar("/api/tarefas/" + tarefa.id + "/permissoes", {
     escrita: $("perm-escrita").value,
     comando: $("perm-comando").value,
   });
@@ -614,23 +719,38 @@ function salvarPermissoes() {
 
 $("perm-escrita").addEventListener("change", salvarPermissoes);
 $("perm-comando").addEventListener("change", salvarPermissoes);
-
-$("aba-diff").addEventListener("click", () => {
-  aba = "diff";
-  if (ultimo) renderResultado(ultimo);
+$("aprovar-plano").addEventListener("click", () => {
+  const tarefa = tarefaVista(ultimo || {});
+  if (tarefa) {
+    conversaNova = false;
+    enviar("/api/tarefas/" + tarefa.id + "/plano/aprovar", {});
+  }
 });
-$("aba-teste").addEventListener("click", () => {
-  aba = "teste";
-  if (ultimo) renderResultado(ultimo);
+$("descartar").addEventListener("click", () => {
+  const tarefa = tarefaVista(ultimo || {});
+  if (tarefa) enviar("/api/tarefas/" + tarefa.id + "/descartar", {});
+});
+$("mostrar-diff").addEventListener("click", () => abrirPainel("diff"));
+$("mostrar-teste").addEventListener("click", () => abrirPainel("teste"));
+$("aba-diff").addEventListener("click", () => definirAba("diff"));
+$("aba-teste").addEventListener("click", () => definirAba("teste"));
+$("fechar-painel").addEventListener("click", () => {
+  painelAberto = false;
+  aplicarPainel();
 });
 $("alternar-arvore").addEventListener("click", () => {
   verArvore = !verArvore;
   assinaturaDiff = "";
-  memoria.diff = "";
+  memoria.teste = "";
   atualizar();
 });
 $("conferir").addEventListener("click", () => {
-  if (ultimo && ultimo.tarefa) enviar("/api/tarefas/" + ultimo.tarefa.id + "/conferir", {});
+  const tarefa = tarefaVista(ultimo || {}) || (ultimo && ultimo.tarefa);
+  if (tarefa) {
+    painelAberto = true;
+    aba = "teste";
+    enviar("/api/tarefas/" + tarefa.id + "/conferir", {});
+  }
 });
 
 atualizar();

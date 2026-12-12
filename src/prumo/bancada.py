@@ -4,9 +4,11 @@ import threading
 import time
 from pathlib import Path
 
+from prumo import __version__
 from prumo.contexto import partes_presos
 from prumo.difftexto import do_repositorio, diff_sombras, encerrar_processo, preparar, ramo
 from prumo.erros import ErroBancada, ProvedorErro
+from prumo.produto import FRASE, sugerir_verificacao
 from prumo.provedores import criar
 from prumo.tarefas import Estado, Projeto, Tarefa, carregar, novo_id, salvar, titulo_de
 
@@ -329,9 +331,11 @@ class Bancada:
         raiz = Path(ativo.caminho) if ativo else None
         presos = []
         nome_ramo = ""
+        sugestao = ""
         if raiz and raiz.is_dir():
             presos = [{"nome": parte.nome, "tokens": parte.tokens} for parte in partes_presos(raiz)]
             nome_ramo = ramo(raiz)
+            sugestao = sugerir_verificacao(raiz)
         tarefas = [self._resumo(tarefa) for tarefa in self.estado.tarefas if ativo and tarefa.projeto_id == ativo.id]
         selecionada = None
         if self.estado.selecionada:
@@ -360,6 +364,8 @@ class Bancada:
             ],
             "ativo": self.estado.ativo,
             "ramo": nome_ramo,
+            "sugestao": sugestao,
+            "produto": {"nome": "Prumo", "versao": __version__, "frase": FRASE},
             "presos": presos,
             "tarefas": tarefas,
             "selecionada": selecionada["id"] if selecionada else None,

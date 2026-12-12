@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlparse
 
 from prumo.bancada import Bancada
 from prumo.erros import ErroBancada
+from prumo.produto import escolher_pasta
 
 UI = Path(__file__).resolve().parents[2] / "ui"
 TIPOS = {
@@ -54,6 +55,16 @@ class Manipulador(BaseHTTPRequestHandler):
         if metodo == "GET" and caminho == "/api/painel":
             arvore = parse_qs(analisado.query).get("arvore", ["0"])[0] == "1"
             self._json(bancada.painel(arvore))
+            return
+        if metodo == "POST" and caminho == "/api/pasta":
+            try:
+                escolhido = escolher_pasta()
+            except RuntimeError as exc:
+                raise ErroBancada("Não foi possível abrir a janela de pastas. Informe o caminho.") from exc
+            if not escolhido:
+                self._json(bancada.painel())
+                return
+            self._json(bancada.adicionar_projeto(escolhido))
             return
         if metodo == "POST" and caminho == "/api/projetos":
             self._json(bancada.adicionar_projeto(str(self._corpo().get("caminho") or "")))

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Prumo</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/app.css">
 </head>
 <body>
@@ -25,24 +26,42 @@
       </div>
       <div class="bloco cresce">
         <div class="rotulo-bloco">
-          <span>Tarefas</span>
+          <span>Conversas</span>
           <button type="button" id="nova-tarefa" class="texto">Nova</button>
         </div>
         <ul id="tarefas"></ul>
       </div>
-      <button type="button" id="abrir-ajustes" class="ajustes">Ajustes</button>
+      <div class="rodape-barra">
+        <button type="button" id="abrir-ajustes" class="ajustes">Ajustes</button>
+        <button type="button" id="abrir-sobre" class="ajustes">Sobre</button>
+      </div>
     </aside>
 
     <main>
-      <header id="cabeca"></header>
-      <section id="plano" hidden></section>
+      <header id="cabeca">
+        <div id="repo-atual">
+          <h1 id="repo-nome">Nenhum repositório</h1>
+          <div id="repo-meta" class="estado-txt"></div>
+        </div>
+        <div class="acoes">
+          <button type="button" id="aprovar-plano" class="ghost" hidden>Aprovar plano</button>
+          <button type="button" id="descartar" class="ghost" hidden>Descartar</button>
+          <button type="button" id="mostrar-diff" class="aba">Diff</button>
+          <button type="button" id="mostrar-teste" class="aba">Teste</button>
+          <button type="button" id="conferir">Conferir</button>
+        </div>
+      </header>
       <div id="fio"></div>
       <p id="aviso" hidden></p>
       <section id="permissao" hidden></section>
       <form id="composer">
-        <textarea id="mensagem" rows="3" placeholder="Enter envia. Shift+Enter quebra a linha."></textarea>
+        <textarea id="mensagem" rows="3" placeholder="Descreva o que precisa mudar."></textarea>
         <div class="composer-barra">
           <span id="modelo-ativo" class="mono"></span>
+          <label class="check compacta">
+            <input type="checkbox" id="modo-plano">
+            Planejar antes
+          </label>
           <label>Escrita
             <select id="perm-escrita">
               <option value="perguntar">Perguntar</option>
@@ -55,12 +74,15 @@
               <option value="tarefa">Permitir nesta tarefa</option>
             </select>
           </label>
+          <label>Verificação
+            <input id="verificacao" spellcheck="false" placeholder="pytest">
+          </label>
           <button type="submit" id="enviar">Enviar</button>
         </div>
       </form>
     </main>
 
-    <section id="resultado">
+    <section id="resultado" hidden>
       <header class="resultado-topo">
         <div class="abas">
           <button type="button" id="aba-diff" class="aba ativa">Diff</button>
@@ -68,7 +90,7 @@
         </div>
         <div class="resultado-acoes">
           <button type="button" id="alternar-arvore" class="texto">Desta tarefa</button>
-          <button type="button" id="conferir">Conferir</button>
+          <button type="button" id="fechar-painel" class="texto">Fechar</button>
         </div>
       </header>
       <div id="diff"></div>
@@ -82,34 +104,13 @@
     <form>
       <h2>Abrir repositório</h2>
       <label>Caminho da pasta
-        <input name="caminho" id="caminho-repo" autocomplete="off" spellcheck="false" required>
+        <input name="caminho" id="caminho-repo" autocomplete="off" spellcheck="false">
       </label>
+      <button type="button" id="escolher-pasta" class="ghost">Escolher pasta</button>
       <p class="erro-dlg"></p>
       <div class="botoes">
         <button type="button" class="ghost" data-fechar>Cancelar</button>
         <button type="submit">Abrir</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="dlg-tarefa">
-    <form>
-      <h2>Nova tarefa</h2>
-      <label>Intenção
-        <textarea name="intencao" id="intencao" rows="5" required placeholder="O que a alteração precisa fazer."></textarea>
-      </label>
-      <label>Verificação
-        <input name="verificacao" id="verificacao" placeholder="pytest" spellcheck="false">
-      </label>
-      <label class="check">
-        <input type="checkbox" id="modo-plano">
-        Planejar antes de alterar
-      </label>
-      <p class="erro-dlg"></p>
-      <div class="botoes">
-        <button type="button" class="ghost" data-fechar>Cancelar</button>
-        <button type="button" id="por-fila" class="ghost">Pôr na fila</button>
-        <button type="submit" id="comecar">Começar</button>
       </div>
     </form>
   </dialog>
@@ -131,6 +132,19 @@
       <div class="botoes">
         <button type="button" class="ghost" data-fechar>Fechar</button>
         <button type="submit">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-sobre">
+    <form>
+      <h2>Prumo</h2>
+      <p id="sobre-frase"></p>
+      <p class="nota" id="sobre-versao"></p>
+      <p class="nota">Um modelo local, uma tarefa por vez. O modelo entra pelo Ollama. A tarefa só fecha quando o diff e a verificação concordam.</p>
+      <p class="nota">Os dados ficam na sua pasta de usuário, em .prumo. O registro de erros fica em prumo.log nessa mesma pasta.</p>
+      <div class="botoes">
+        <button type="button" class="ghost" data-fechar>Fechar</button>
       </div>
     </form>
   </dialog>

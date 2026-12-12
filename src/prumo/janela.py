@@ -33,7 +33,7 @@ def esperar(url: str, timeout: float = 8) -> None:
     raise RuntimeError("A bancada não respondeu.")
 
 
-def _navegador_app(url: str) -> subprocess.Popen | None:
+def _navegador_app(url: str, perfil: Path | None = None) -> subprocess.Popen | None:
     candidatos = [
         Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
         Path(r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"),
@@ -42,17 +42,21 @@ def _navegador_app(url: str) -> subprocess.Popen | None:
     ]
     for candidato in candidatos:
         if candidato.exists():
+            comando = [str(candidato), f"--app={url}", "--new-window", "--disable-extensions"]
+            if perfil is not None:
+                perfil.mkdir(parents=True, exist_ok=True)
+                comando.append(f"--user-data-dir={perfil}")
             return subprocess.Popen(
-                [str(candidato), f"--app={url}", "--new-window", "--disable-extensions"],
+                comando,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
     return None
 
 
-def abrir(url: str) -> None:
+def abrir(url: str, perfil: Path | None = None) -> None:
     if sys.platform == "win32":
-        processo = _navegador_app(url)
+        processo = _navegador_app(url, perfil)
         if processo is not None:
             processo.wait()
             return

@@ -1,6 +1,6 @@
 [project]
 name = "prumo"
-version = "0.1.0"
+version = "1.0.0"
 description = "Bancada de engenharia para um modelo local."
 requires-python = ">=3.11"
 dependencies = []

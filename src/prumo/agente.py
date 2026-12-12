@@ -29,11 +29,12 @@ A pessoa revisa o diff antes de aceitar a alteração. Faça a mudança mínima 
 - Leia o arquivo antes de reescrevê-lo com escrever_arquivo, enviando o conteúdo completo.
 - Não crie arquivos além do que a intenção pede.
 - Não execute comandos sem necessidade.
+- Use web_search só quando a tarefa depender de documentação, de uma API atual ou da causa de um erro que o repositório não explica. Não pesquise em toda mensagem.
 - Quando a alteração estiver pronta, pare. Resuma em até 8 linhas o que mudou.
 - Responda em português do Brasil.
 """
 
-MODO_PLANO = """Modo plano. Só leia o repositório e chame atualizar_plano.
+MODO_PLANO = """Modo plano. Só leia o repositório, use web_search se a decisão depender de documentação ou de um fato atual, e chame atualizar_plano.
 O plano cabe em uma página: abordagem, arquivos que serão tocados e riscos.
 """
 

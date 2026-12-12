@@ -1,20 +1,20 @@
 # Prumo
 
-Bancada de engenharia de software para um modelo rodando na máquina. A unidade de trabalho é a alteração conferida: intenção, diff e verificação no mesmo lugar.
-
-O modelo entra pela porta Ollama. A janela enviada em cada pedido aparece na barra de status. A tarefa só fica conferida quando existe diff desta tarefa e o comando de verificação passa.
+Bancada de engenharia para um modelo rodando na sua máquina. Uma tarefa por vez. A alteração só fecha quando a intenção, o diff e a verificação concordam.
 
 ## Abrir
 
-Com o Ollama no ar:
+Dê dois cliques em `ABRIR.bat`. A janela do Prumo abre sozinha. Na segunda vez, ela volta para a bancada que já está no ar.
+
+O modelo entra pelo Ollama. Com o repositório aberto, a conversa pergunta como ajudar. A verificação sugerida (`pytest`, `npm test`, `cargo test` ou `go test`) segue com a tarefa. Diff, teste e conferência abrem ao lado da conversa.
+
+Os dados e o registro ficam em `%USERPROFILE%\.prumo`.
+
+Para desenvolver, com o console visível:
 
 ```powershell
 .\run.ps1
 ```
-
-Ou dê dois cliques em `ABRIR.bat`. A janela abre em `http://127.0.0.1:8765/`.
-
-Em Ajustes ficam o modelo, a janela e o endereço do Ollama. Modelo sem suporte a ferramentas aparece na lista e não inicia tarefa.
 
 ## Testes
 
