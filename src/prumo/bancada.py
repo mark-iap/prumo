@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import threading
 import time
 from pathlib import Path
@@ -17,7 +18,7 @@ class Bancada:
     def __init__(self, pasta_dados: Path | None = None, provedor=None) -> None:
         self.pasta = Path(pasta_dados) if pasta_dados else Path.home() / ".prumo"
         self.pasta.mkdir(parents=True, exist_ok=True)
-        self.provedor = provedor if provedor is not None else criar("ollama", self.pasta)
+        self.provedor = provedor if provedor is not None else criar(_identificador_provedor(), self.pasta)
         self.estado: Estado = carregar(self.pasta)
         self._lock = threading.RLock()
         self._ocupado = False
@@ -304,13 +305,18 @@ class Bancada:
 
     def _checar_modelo(self) -> None:
         if not self.provedor.disponivel():
-            raise ErroBancada("Ollama indisponível.", 503)
+            if getattr(self.provedor, "id", "ollama") == "ollama":
+                raise ErroBancada("Ollama indisponível.", 503)
+            detalhe = self.provedor.erro() if hasattr(self.provedor, "erro") else ""
+            raise ErroBancada(detalhe or "O provedor está indisponível.", 503)
         modelo = (self.estado.modelo or "").strip()
         if not modelo:
             raise ErroBancada("Escolha um modelo em Ajustes.")
         achado = next((item for item in self.provedor.listar_modelos() if item.id == modelo), None)
         if achado is None:
-            raise ErroBancada("O modelo escolhido não está no Ollama.")
+            if getattr(self.provedor, "id", "ollama") == "ollama":
+                raise ErroBancada("O modelo escolhido não está no Ollama.")
+            raise ErroBancada("O modelo escolhido não está neste provedor.")
         if achado.ferramentas_confirmadas and not achado.aceita_ferramentas:
             raise ErroBancada("Esse modelo não chama ferramentas. Escolha outro em Ajustes.")
 
@@ -477,6 +483,10 @@ class Bancada:
         if not caminho.is_dir():
             raise ErroBancada("O repositório não está mais nessa pasta.")
         return caminho
+
+
+def _identificador_provedor() -> str:
+    return os.environ.get("PRUMO_PROVEDOR", "ollama").strip().lower() or "ollama"
 
 
 def _corta(valor, limite: int = 1500) -> str:
