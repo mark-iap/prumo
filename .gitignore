@@ -1,7 +1,14 @@
 .venv/
 __pycache__/
+*.py[cod]
 .pytest_cache/
 .pytest-tmp/
-*.pyc
 .pytest-tmp*/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
 evals/saida/
+evals/**/relatorio.json
+evals/**/relatorio.md
